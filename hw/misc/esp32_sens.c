@@ -79,12 +79,20 @@ static void esp32_sens_write(void *opaque, hwaddr addr, uint64_t value,
      if(cval){
        s->channel1 = bitpos(cval);
      } 
+     if ((value & (1 << 17)) && !s->start1) {
+       s->conversions[s->channel1]++;
+     }
+     s->start1 = (value & (1 << 17)) != 0;
     break; 
     case 0x94://SENS_MEAS2_START_SAR
      cval = (value & 0x7FF80000) >> 19;
      if(cval){
        s->channel2 = bitpos(cval);
      }
+     if ((value & (1 << 17)) && !s->start2 && s->channel2 + 8 < 18) {
+       s->conversions[s->channel2 + 8]++;
+     }
+     s->start2 = (value & (1 << 17)) != 0;
     break;
     }
 }
@@ -106,8 +114,11 @@ static void esp32_sens_init(Object *obj)
 
     memset(s->touch_sensor, 0, sizeof(s->touch_sensor));
     memset(s->ADC_values, 0, sizeof(s->ADC_values));
+    memset(s->conversions, 0, sizeof(s->conversions));
     s->channel1 = 0;
     s->channel2 = 0;
+    s->start1 = false;
+    s->start2 = false;
 }
 
 

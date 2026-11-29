@@ -15,6 +15,9 @@ typedef struct Esp32SensState {
     short ADC_values[32];
     int channel1;
     int channel2;
+    uint32_t conversions[18];
+    bool start1;
+    bool start2;
 } Esp32SensState;
 
 //#define ESP32_RNG_BASE (DR_REG_WDEV_BASE + 0x144)

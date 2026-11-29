@@ -129,6 +129,7 @@ void qemu_picsimlab_uart_receive(const int id, const uint8_t *buf, int size);
 #define QEMU_INTERNAL_UART0_BAUD 7
 #define QEMU_INTERNAL_UART1_BAUD 8
 #define QEMU_INTERNAL_UART2_BAUD 9
+#define QEMU_INTERNAL_ADC_CONVERSIONS 10
 
 uint32_t *qemu_picsimlab_get_internals(int cfg) {
   switch (cfg) {
@@ -163,6 +164,9 @@ uint32_t *qemu_picsimlab_get_internals(int cfg) {
     break;
   case QEMU_INTERNAL_UART2_BAUD:
     return &global_s->uart[2].baud_rate;
+    break;
+  case QEMU_INTERNAL_ADC_CONVERSIONS:
+    return global_s->sens.conversions;
     break;
 
   default:
