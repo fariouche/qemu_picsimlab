@@ -54,6 +54,20 @@ static const struct {
     { 0x500ce000, 206, 16000000, DOMAIN_PERI },
 };
 
+static const hwaddr nrf54l15_gpio_base[NRF54L15_NUM_GPIO] = {
+    0x5010a000, 0x500d8200, 0x50050400,
+};
+
+static const struct {
+    hwaddr base;
+    int irq;
+    int domain;
+    int port;
+} nrf54l15_gpiote[NRF54L15_NUM_GPIOTE] = {
+    { 0x500da000, 218, DOMAIN_PERI, 1 },
+    { 0x5010c000, 268, DOMAIN_LP, 0 },
+};
+
 static bool nrf54l15_map(NRF54L15State *s, SysBusDevice *sbd, hwaddr base,
                          Error **errp)
 {
@@ -168,6 +182,35 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
                            qdev_get_gpio_in(armv7m, nrf54l15_timer[i].irq));
     }
 
+    for (int i = 0; i < NRF54L15_NUM_GPIOTE; i++) {
+        NRF54L15GPIOState *gpio = &s->gpio[nrf54l15_gpiote[i].port];
+
+        qdev_prop_set_uint32(DEVICE(&s->gpiote[i]), "port",
+                             nrf54l15_gpiote[i].port);
+        object_property_set_link(OBJECT(&s->gpiote[i]), "dppic",
+                                 OBJECT(&s->dppic[nrf54l15_gpiote[i].domain]),
+                                 &error_abort);
+        object_property_set_link(OBJECT(&s->gpiote[i]), "gpio", OBJECT(gpio),
+                                 &error_abort);
+        object_property_set_link(OBJECT(gpio), "gpiote",
+                                 OBJECT(&s->gpiote[i]), &error_abort);
+        sbd = SYS_BUS_DEVICE(&s->gpiote[i]);
+        if (!nrf54l15_map(s, sbd, nrf54l15_gpiote[i].base, errp)) {
+            return;
+        }
+        sysbus_connect_irq(sbd, 0,
+                           qdev_get_gpio_in(armv7m, nrf54l15_gpiote[i].irq));
+        sysbus_connect_irq(sbd, 1, qdev_get_gpio_in(armv7m,
+                                                    nrf54l15_gpiote[i].irq + 1));
+    }
+    for (int i = 0; i < NRF54L15_NUM_GPIO; i++) {
+        qdev_prop_set_uint32(DEVICE(&s->gpio[i]), "port", i);
+        if (!nrf54l15_map(s, SYS_BUS_DEVICE(&s->gpio[i]),
+                          nrf54l15_gpio_base[i], errp)) {
+            return;
+        }
+    }
+
     object_property_set_link(OBJECT(&s->radio), "dppic",
                              OBJECT(&s->dppic[DOMAIN_RADIO]), &error_abort);
     object_property_set_link(OBJECT(&s->radio), "downstream",
@@ -257,6 +300,14 @@ static void nrf54l15_soc_init(Object *obj)
                                 TYPE_NRF54L15_TIMER);
     }
     object_initialize_child(obj, "radio", &s->radio, TYPE_NRF54L15_RADIO);
+    for (int i = 0; i < NRF54L15_NUM_GPIO; i++) {
+        object_initialize_child(obj, "gpio[*]", &s->gpio[i],
+                                TYPE_NRF54L15_GPIO);
+    }
+    for (int i = 0; i < NRF54L15_NUM_GPIOTE; i++) {
+        object_initialize_child(obj, "gpiote[*]", &s->gpiote[i],
+                                TYPE_NRF54L15_GPIOTE);
+    }
 
     s->sysclk = qdev_init_clock_in(DEVICE(s), "sysclk", NULL, NULL, 0);
     s->refclk = qdev_init_clock_in(DEVICE(s), "refclk", NULL, NULL, 0);

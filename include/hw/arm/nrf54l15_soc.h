@@ -11,6 +11,7 @@
 #include "hw/core/sysbus.h"
 #include "hw/arm/armv7m.h"
 #include "hw/char/nrf54l15_uarte.h"
+#include "hw/gpio/nrf54l15_gpio.h"
 #include "hw/misc/nrf54l15_clock.h"
 #include "hw/misc/nrf54l15_cracen.h"
 #include "hw/misc/nrf54l15_dppi.h"
@@ -50,6 +51,8 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15State, NRF54L15_SOC)
 #define NRF54L15_NUM_DPPIC    4
 #define NRF54L15_NUM_PPIB     8
 #define NRF54L15_NUM_TIMER    7
+#define NRF54L15_NUM_GPIO     3
+#define NRF54L15_NUM_GPIOTE   2
 #define NRF54L15_RADIO_BASE   0x5008a000
 #define NRF54L15_RADIO_IRQ    138
 
@@ -65,6 +68,8 @@ struct NRF54L15State {
     NRF54L15PPIBState ppib[NRF54L15_NUM_PPIB];
     NRF54L15TimerState timer[NRF54L15_NUM_TIMER];
     NRF54L15RadioState radio;
+    NRF54L15GPIOState gpio[NRF54L15_NUM_GPIO];
+    NRF54L15GPIOTEState gpiote[NRF54L15_NUM_GPIOTE];
 
     MemoryRegion container;
     MemoryRegion rram;
