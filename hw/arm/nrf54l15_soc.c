@@ -68,6 +68,20 @@ static const struct {
     { 0x5010c000, 268, DOMAIN_LP, 0 },
 };
 
+static const struct {
+    const char *name;
+    hwaddr base;
+    int irq;
+    int domain;
+    bool twim;
+} nrf54l15_serial[NRF54L15_NUM_SERIAL] = {
+    { "serial00", 0x5004a000, 74, DOMAIN_MCU, false },
+    { "serial20", 0x500c6000, 198, DOMAIN_PERI, true },
+    { "serial21", 0x500c7000, 199, DOMAIN_PERI, true },
+    { "serial22", 0x500c8000, 200, DOMAIN_PERI, true },
+    { "serial30", 0x50104000, 260, DOMAIN_LP, true },
+};
+
 static bool nrf54l15_map(NRF54L15State *s, SysBusDevice *sbd, hwaddr base,
                          Error **errp)
 {
@@ -256,15 +270,21 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
                                 sysbus_mmio_get_region(sbd, 1));
     sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_CRACEN_IRQ));
 
-    object_property_set_link(OBJECT(&s->uarte20), "downstream",
-                             OBJECT(&s->container), &error_abort);
-    sbd = SYS_BUS_DEVICE(&s->uarte20);
-    if (!sysbus_realize(sbd, errp)) {
-        return;
+    for (int i = 0; i < NRF54L15_NUM_SERIAL; i++) {
+        qdev_prop_set_bit(DEVICE(&s->serial[i]), "twim",
+                          nrf54l15_serial[i].twim);
+        object_property_set_link(OBJECT(&s->serial[i]), "dppic",
+                                 OBJECT(&s->dppic[nrf54l15_serial[i].domain]),
+                                 &error_abort);
+        object_property_set_link(OBJECT(&s->serial[i]), "downstream",
+                                 OBJECT(&s->container), &error_abort);
+        sbd = SYS_BUS_DEVICE(&s->serial[i]);
+        if (!nrf54l15_map(s, sbd, nrf54l15_serial[i].base, errp)) {
+            return;
+        }
+        sysbus_connect_irq(sbd, 0,
+                           qdev_get_gpio_in(armv7m, nrf54l15_serial[i].irq));
     }
-    memory_region_add_subregion(&s->container, NRF54L15_UARTE20_BASE,
-                                sysbus_mmio_get_region(sbd, 0));
-    sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_UARTE20_IRQ));
 
     create_unimplemented_device("nrf54l15.peripherals", NRF54L15_PERIPH_BASE,
                                 NRF54L15_PERIPH_SIZE);
@@ -285,8 +305,12 @@ static void nrf54l15_soc_init(Object *obj)
     object_initialize_child(obj, "clock", &s->clock, TYPE_NRF54L15_CLOCK);
     object_initialize_child(obj, "cracen", &s->cracen, TYPE_NRF54L15_CRACEN);
     object_initialize_child(obj, "grtc", &s->grtc, TYPE_NRF54L15_GRTC);
-    object_initialize_child(obj, "uarte20", &s->uarte20, TYPE_NRF54L15_UARTE);
-    object_property_add_alias(obj, "serial0", OBJECT(&s->uarte20), "chardev");
+    for (int i = 0; i < NRF54L15_NUM_SERIAL; i++) {
+        object_initialize_child(obj, nrf54l15_serial[i].name, &s->serial[i],
+                                TYPE_NRF54L15_SERIAL);
+    }
+    object_property_add_alias(obj, "serial0", OBJECT(&s->serial[1]),
+                              "chardev");
     for (int i = 0; i < NRF54L15_NUM_DPPIC; i++) {
         object_initialize_child(obj, "dppic[*]", &s->dppic[i],
                                 TYPE_NRF54L15_DPPIC);

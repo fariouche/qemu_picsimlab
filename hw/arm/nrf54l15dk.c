@@ -11,6 +11,8 @@
 #include "hw/arm/machines-qom.h"
 #include "hw/arm/nrf54l15_soc.h"
 #include "hw/core/qdev-properties.h"
+#include "hw/block/flash.h"
+#include "hw/ssi/ssi.h"
 #include "system/system.h"
 #include "system/address-spaces.h"
 #include "qom/object.h"
@@ -28,6 +30,7 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15DKMachineState, NRF54L15DK_MACHINE)
 static void nrf54l15dk_init(MachineState *machine)
 {
     NRF54L15DKMachineState *s = NRF54L15DK_MACHINE(machine);
+    DeviceState *flash;
 
     object_initialize_child(OBJECT(machine), "soc", &s->soc,
                             TYPE_NRF54L15_SOC);
@@ -35,6 +38,11 @@ static void nrf54l15dk_init(MachineState *machine)
     object_property_set_link(OBJECT(&s->soc), "memory",
                              OBJECT(get_system_memory()), &error_fatal);
     sysbus_realize(SYS_BUS_DEVICE(&s->soc), &error_fatal);
+
+    flash = qdev_new("mx25r6435f");
+    qdev_realize_and_unref(flash, BUS(s->soc.serial[0].spi), &error_fatal);
+    qdev_connect_gpio_out(DEVICE(&s->soc.gpio[2]), 5,
+                          qdev_get_gpio_in_named(flash, SSI_GPIO_CS, 0));
 
     armv7m_load_kernel(s->soc.armv7m.cpu, machine->kernel_filename,
                        NRF54L15_RRAM_BASE, NRF54L15_RRAM_SIZE);
