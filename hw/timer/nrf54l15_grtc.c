@@ -7,6 +7,7 @@
 #include "qemu/osdep.h"
 #include "qemu/module.h"
 #include "hw/core/irq.h"
+#include "hw/core/qdev-properties.h"
 #include "hw/timer/nrf54l15_grtc.h"
 #include "migration/vmstate.h"
 
@@ -16,6 +17,7 @@
 #define TASKS_START     0x060
 #define TASKS_STOP      0x064
 #define TASKS_CLEAR     0x068
+#define SUBSCRIBE_BASE  0x080
 #define EVENTS_BASE     0x100
 #define EVENTS_END      0x180
 #define EVENTS_COMPARE  0x100
@@ -105,6 +107,8 @@ static void nrf54l15_grtc_check(NRF54L15GRTCState *s)
         if (s->cc[n] <= count) {
             s->regs[REG(EVENTS_COMPARE) + n] = 1;
             s->regs[REG(CC_BASE + n * 0x10 + CCEN)] = 0;
+            nrf54l15_dppic_publish(s->dppic,
+                                   s->regs[REG(EVENTS_COMPARE + 0x80) + n]);
         } else if (s->cc[n] < next) {
             next = s->cc[n];
         }
@@ -156,10 +160,26 @@ static uint64_t nrf54l15_grtc_read(void *opaque, hwaddr addr, unsigned size)
     if (addr >= INTEN_BASE && addr < INTEN_END && (addr & 0xf) == 0xc) {
         return nrf54l15_grtc_events(s) & s->regs[REG(addr & ~0xf)];
     }
-    if (addr < EVENTS_BASE) {
+    if (addr < SUBSCRIBE_BASE) {
         return 0;
     }
     return s->regs[REG(addr)];
+}
+
+static void nrf54l15_grtc_write(void *opaque, hwaddr addr, uint64_t value,
+                                unsigned size);
+
+static void nrf54l15_grtc_task(void *opaque, hwaddr task)
+{
+    nrf54l15_grtc_write(opaque, task, 1, 4);
+}
+
+static void nrf54l15_grtc_channel(void *opaque, int channel)
+{
+    NRF54L15GRTCState *s = opaque;
+
+    nrf54l15_dppi_subscribed(s->regs, SUBSCRIBE_BASE, EVENTS_BASE, 0x80,
+                             channel, nrf54l15_grtc_task, s);
 }
 
 static void nrf54l15_grtc_write(void *opaque, hwaddr addr, uint64_t value,
@@ -232,7 +252,10 @@ static void nrf54l15_grtc_write(void *opaque, hwaddr addr, uint64_t value,
             s->regs[REG(addr)] = value;
         }
     } else if (addr == STATUS_LFTIMER || addr == STATUS_PWM ||
-               addr == STATUS_CLKOUT) {
+               addr == STATUS_CLKOUT || addr < EVENTS_BASE) {
+        if (addr >= SUBSCRIBE_BASE && addr < EVENTS_BASE) {
+            s->regs[REG(addr)] = value;
+        }
     } else if (addr >= EVENTS_BASE) {
         s->regs[REG(addr)] = value;
     }
@@ -264,6 +287,20 @@ static void nrf54l15_grtc_reset(DeviceState *dev)
     s->base_count = 0;
     s->base_ns = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
 }
+
+static void nrf54l15_grtc_realize(DeviceState *dev, Error **errp)
+{
+    NRF54L15GRTCState *s = NRF54L15_GRTC(dev);
+
+    if (s->dppic) {
+        nrf54l15_dppic_add_peer(s->dppic, nrf54l15_grtc_channel, s);
+    }
+}
+
+static const Property nrf54l15_grtc_properties[] = {
+    DEFINE_PROP_LINK("dppic", NRF54L15GRTCState, dppic, TYPE_NRF54L15_DPPIC,
+                     NRF54L15DPPICState *),
+};
 
 static void nrf54l15_grtc_init(Object *obj)
 {
@@ -300,7 +337,9 @@ static void nrf54l15_grtc_class_init(ObjectClass *klass, const void *data)
 {
     DeviceClass *dc = DEVICE_CLASS(klass);
 
+    dc->realize = nrf54l15_grtc_realize;
     device_class_set_legacy_reset(dc, nrf54l15_grtc_reset);
+    device_class_set_props(dc, nrf54l15_grtc_properties);
     dc->vmsd = &nrf54l15_grtc_vmstate;
 }
 

@@ -13,7 +13,10 @@
 #include "hw/char/nrf54l15_uarte.h"
 #include "hw/misc/nrf54l15_clock.h"
 #include "hw/misc/nrf54l15_cracen.h"
+#include "hw/misc/nrf54l15_dppi.h"
+#include "hw/misc/nrf54l15_radio.h"
 #include "hw/timer/nrf54l15_grtc.h"
+#include "hw/timer/nrf54l15_timer.h"
 #include "hw/core/clock.h"
 #include "qom/object.h"
 
@@ -44,6 +47,12 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15State, NRF54L15_SOC)
 
 #define NRF54L15_CPU_HZ       128000000
 
+#define NRF54L15_NUM_DPPIC    4
+#define NRF54L15_NUM_PPIB     8
+#define NRF54L15_NUM_TIMER    7
+#define NRF54L15_RADIO_BASE   0x5008a000
+#define NRF54L15_RADIO_IRQ    138
+
 struct NRF54L15State {
     SysBusDevice parent_obj;
 
@@ -52,6 +61,10 @@ struct NRF54L15State {
     NRF54L15CracenState cracen;
     NRF54L15GRTCState grtc;
     NRF54L15UARTEState uarte20;
+    NRF54L15DPPICState dppic[NRF54L15_NUM_DPPIC];
+    NRF54L15PPIBState ppib[NRF54L15_NUM_PPIB];
+    NRF54L15TimerState timer[NRF54L15_NUM_TIMER];
+    NRF54L15RadioState radio;
 
     MemoryRegion container;
     MemoryRegion rram;

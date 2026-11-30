@@ -13,6 +13,58 @@
 #include "hw/misc/unimp.h"
 #include "target/arm/tcg/idau.h"
 
+enum {
+    DOMAIN_MCU,
+    DOMAIN_RADIO,
+    DOMAIN_PERI,
+    DOMAIN_LP,
+};
+
+static const hwaddr nrf54l15_dppic_base[NRF54L15_NUM_DPPIC] = {
+    0x50042000, 0x50082000, 0x500c2000, 0x50102000,
+};
+
+static const struct {
+    hwaddr base;
+    int domain;
+    int partner;
+} nrf54l15_ppib[NRF54L15_NUM_PPIB] = {
+    { 0x50043000, DOMAIN_MCU, 2 },
+    { 0x50044000, DOMAIN_MCU, 4 },
+    { 0x50083000, DOMAIN_RADIO, 0 },
+    { 0x50084000, DOMAIN_RADIO, 5 },
+    { 0x500c3000, DOMAIN_PERI, 1 },
+    { 0x500c4000, DOMAIN_PERI, 3 },
+    { 0x500c5000, DOMAIN_PERI, 7 },
+    { 0x50103000, DOMAIN_LP, 6 },
+};
+
+static const struct {
+    hwaddr base;
+    int irq;
+    uint32_t freq;
+    int domain;
+} nrf54l15_timer[NRF54L15_NUM_TIMER] = {
+    { 0x50055000, 85, 128000000, DOMAIN_MCU },
+    { 0x50085000, 133, 32000000, DOMAIN_RADIO },
+    { 0x500ca000, 202, 16000000, DOMAIN_PERI },
+    { 0x500cb000, 203, 16000000, DOMAIN_PERI },
+    { 0x500cc000, 204, 16000000, DOMAIN_PERI },
+    { 0x500cd000, 205, 16000000, DOMAIN_PERI },
+    { 0x500ce000, 206, 16000000, DOMAIN_PERI },
+};
+
+static bool nrf54l15_map(NRF54L15State *s, SysBusDevice *sbd, hwaddr base,
+                         Error **errp)
+{
+    if (!sysbus_realize(sbd, errp)) {
+        return false;
+    }
+    memory_region_add_subregion(&s->container, base,
+                                sysbus_mmio_get_region(sbd, 0));
+    return true;
+}
+
 static void nrf54l15_idau_check(IDAUInterface *ii, uint32_t address,
                                 int *iregion, bool *exempt, bool *ns,
                                 bool *nsc)
@@ -84,6 +136,50 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
         return;
     }
 
+    for (int i = 0; i < NRF54L15_NUM_DPPIC; i++) {
+        if (!nrf54l15_map(s, SYS_BUS_DEVICE(&s->dppic[i]),
+                          nrf54l15_dppic_base[i], errp)) {
+            return;
+        }
+    }
+    for (int i = 0; i < NRF54L15_NUM_PPIB; i++) {
+        object_property_set_link(OBJECT(&s->ppib[i]), "dppic",
+                                 OBJECT(&s->dppic[nrf54l15_ppib[i].domain]),
+                                 &error_abort);
+        object_property_set_link(OBJECT(&s->ppib[i]), "partner",
+                                 OBJECT(&s->ppib[nrf54l15_ppib[i].partner]),
+                                 &error_abort);
+        if (!nrf54l15_map(s, SYS_BUS_DEVICE(&s->ppib[i]),
+                          nrf54l15_ppib[i].base, errp)) {
+            return;
+        }
+    }
+    for (int i = 0; i < NRF54L15_NUM_TIMER; i++) {
+        qdev_prop_set_uint32(DEVICE(&s->timer[i]), "freq",
+                             nrf54l15_timer[i].freq);
+        object_property_set_link(OBJECT(&s->timer[i]), "dppic",
+                                 OBJECT(&s->dppic[nrf54l15_timer[i].domain]),
+                                 &error_abort);
+        sbd = SYS_BUS_DEVICE(&s->timer[i]);
+        if (!nrf54l15_map(s, sbd, nrf54l15_timer[i].base, errp)) {
+            return;
+        }
+        sysbus_connect_irq(sbd, 0,
+                           qdev_get_gpio_in(armv7m, nrf54l15_timer[i].irq));
+    }
+
+    object_property_set_link(OBJECT(&s->radio), "dppic",
+                             OBJECT(&s->dppic[DOMAIN_RADIO]), &error_abort);
+    object_property_set_link(OBJECT(&s->radio), "downstream",
+                             OBJECT(&s->container), &error_abort);
+    sbd = SYS_BUS_DEVICE(&s->radio);
+    if (!nrf54l15_map(s, sbd, NRF54L15_RADIO_BASE, errp)) {
+        return;
+    }
+    sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_RADIO_IRQ));
+    sysbus_connect_irq(sbd, 1,
+                       qdev_get_gpio_in(armv7m, NRF54L15_RADIO_IRQ + 1));
+
     sbd = SYS_BUS_DEVICE(&s->clock);
     if (!sysbus_realize(sbd, errp)) {
         return;
@@ -92,6 +188,8 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
                                 sysbus_mmio_get_region(sbd, 0));
     sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_CLOCK_IRQ));
 
+    object_property_set_link(OBJECT(&s->grtc), "dppic",
+                             OBJECT(&s->dppic[DOMAIN_PERI]), &error_abort);
     sbd = SYS_BUS_DEVICE(&s->grtc);
     if (!sysbus_realize(sbd, errp)) {
         return;
@@ -146,6 +244,19 @@ static void nrf54l15_soc_init(Object *obj)
     object_initialize_child(obj, "grtc", &s->grtc, TYPE_NRF54L15_GRTC);
     object_initialize_child(obj, "uarte20", &s->uarte20, TYPE_NRF54L15_UARTE);
     object_property_add_alias(obj, "serial0", OBJECT(&s->uarte20), "chardev");
+    for (int i = 0; i < NRF54L15_NUM_DPPIC; i++) {
+        object_initialize_child(obj, "dppic[*]", &s->dppic[i],
+                                TYPE_NRF54L15_DPPIC);
+    }
+    for (int i = 0; i < NRF54L15_NUM_PPIB; i++) {
+        object_initialize_child(obj, "ppib[*]", &s->ppib[i],
+                                TYPE_NRF54L15_PPIB);
+    }
+    for (int i = 0; i < NRF54L15_NUM_TIMER; i++) {
+        object_initialize_child(obj, "timer[*]", &s->timer[i],
+                                TYPE_NRF54L15_TIMER);
+    }
+    object_initialize_child(obj, "radio", &s->radio, TYPE_NRF54L15_RADIO);
 
     s->sysclk = qdev_init_clock_in(DEVICE(s), "sysclk", NULL, NULL, 0);
     s->refclk = qdev_init_clock_in(DEVICE(s), "refclk", NULL, NULL, 0);
