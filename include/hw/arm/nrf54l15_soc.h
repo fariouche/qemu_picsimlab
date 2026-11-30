@@ -9,11 +9,13 @@
 
 #include "qemu/units.h"
 #include "hw/core/sysbus.h"
+#include "hw/adc/nrf54l15_saadc.h"
 #include "hw/arm/armv7m.h"
 #include "hw/gpio/nrf54l15_gpio.h"
 #include "hw/misc/nrf54l15_clock.h"
 #include "hw/misc/nrf54l15_cracen.h"
 #include "hw/misc/nrf54l15_dppi.h"
+#include "hw/misc/nrf54l15_pwm.h"
 #include "hw/misc/nrf54l15_radio.h"
 #include "hw/misc/nrf54l15_serial.h"
 #include "hw/timer/nrf54l15_grtc.h"
@@ -52,6 +54,9 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15State, NRF54L15_SOC)
 #define NRF54L15_NUM_GPIO     3
 #define NRF54L15_NUM_GPIOTE   2
 #define NRF54L15_NUM_SERIAL   5
+#define NRF54L15_NUM_PWM      3
+#define NRF54L15_SAADC_BASE   0x500d5000
+#define NRF54L15_SAADC_IRQ    213
 #define NRF54L15_RADIO_BASE   0x5008a000
 #define NRF54L15_RADIO_IRQ    138
 
@@ -63,6 +68,8 @@ struct NRF54L15State {
     NRF54L15CracenState cracen;
     NRF54L15GRTCState grtc;
     NRF54L15SerialState serial[NRF54L15_NUM_SERIAL];
+    NRF54L15SAADCState saadc;
+    NRF54L15PWMState pwm[NRF54L15_NUM_PWM];
     NRF54L15DPPICState dppic[NRF54L15_NUM_DPPIC];
     NRF54L15PPIBState ppib[NRF54L15_NUM_PPIB];
     NRF54L15TimerState timer[NRF54L15_NUM_TIMER];

@@ -82,6 +82,15 @@ static const struct {
     { "serial30", 0x50104000, 260, DOMAIN_LP, true },
 };
 
+static const struct {
+    hwaddr base;
+    int irq;
+} nrf54l15_pwm[NRF54L15_NUM_PWM] = {
+    { 0x500d2000, 210 },
+    { 0x500d3000, 211 },
+    { 0x500d4000, 212 },
+};
+
 static bool nrf54l15_map(NRF54L15State *s, SysBusDevice *sbd, hwaddr base,
                          Error **errp)
 {
@@ -286,6 +295,29 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
                            qdev_get_gpio_in(armv7m, nrf54l15_serial[i].irq));
     }
 
+    object_property_set_link(OBJECT(&s->saadc), "dppic",
+                             OBJECT(&s->dppic[DOMAIN_PERI]), &error_abort);
+    object_property_set_link(OBJECT(&s->saadc), "downstream",
+                             OBJECT(&s->container), &error_abort);
+    sbd = SYS_BUS_DEVICE(&s->saadc);
+    if (!nrf54l15_map(s, sbd, NRF54L15_SAADC_BASE, errp)) {
+        return;
+    }
+    sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_SAADC_IRQ));
+
+    for (int i = 0; i < NRF54L15_NUM_PWM; i++) {
+        object_property_set_link(OBJECT(&s->pwm[i]), "dppic",
+                                 OBJECT(&s->dppic[DOMAIN_PERI]), &error_abort);
+        object_property_set_link(OBJECT(&s->pwm[i]), "downstream",
+                                 OBJECT(&s->container), &error_abort);
+        sbd = SYS_BUS_DEVICE(&s->pwm[i]);
+        if (!nrf54l15_map(s, sbd, nrf54l15_pwm[i].base, errp)) {
+            return;
+        }
+        sysbus_connect_irq(sbd, 0,
+                           qdev_get_gpio_in(armv7m, nrf54l15_pwm[i].irq));
+    }
+
     create_unimplemented_device("nrf54l15.peripherals", NRF54L15_PERIPH_BASE,
                                 NRF54L15_PERIPH_SIZE);
 }
@@ -311,6 +343,10 @@ static void nrf54l15_soc_init(Object *obj)
     }
     object_property_add_alias(obj, "serial0", OBJECT(&s->serial[1]),
                               "chardev");
+    object_initialize_child(obj, "saadc", &s->saadc, TYPE_NRF54L15_SAADC);
+    for (int i = 0; i < NRF54L15_NUM_PWM; i++) {
+        object_initialize_child(obj, "pwm[*]", &s->pwm[i], TYPE_NRF54L15_PWM);
+    }
     for (int i = 0; i < NRF54L15_NUM_DPPIC; i++) {
         object_initialize_child(obj, "dppic[*]", &s->dppic[i],
                                 TYPE_NRF54L15_DPPIC);

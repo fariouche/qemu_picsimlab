@@ -447,3 +447,4 @@ nrf54l15_radio_task(uint64_t task, uint32_t state) "task=0x%" PRIx64 " state=%u"
 nrf54l15_radio_event(uint64_t event) "event=0x%" PRIx64
 nrf54l15_twim_start(uint8_t address, bool recv) "address=0x%02x recv=%d"
 nrf54l15_spim_transfer(uint32_t tx, uint32_t rx) "tx=%u rx=%u"
+nrf54l15_pwm_out(uint32_t port, uint32_t pin, uint32_t permille, uint64_t hz) "P%u.%02u duty=%u/1000 hz=%" PRIu64
