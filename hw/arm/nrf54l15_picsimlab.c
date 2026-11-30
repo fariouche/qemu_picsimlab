@@ -28,6 +28,8 @@
 #define QEMU_INTERNAL_PWM_PIN         11
 #define QEMU_INTERNAL_PWM_HZ          12
 #define QEMU_INTERNAL_PWM_DUTY        13
+#define QEMU_INTERNAL_SERIAL_REGS     20
+#define QEMU_INTERNAL_GPIO_REGS       30
 
 #define SYNC_PWM 0x5000
 
@@ -136,9 +138,20 @@ void qemu_picsimlab_uart_receive(const int id, const uint8_t *buf, int size)
 
 uint32_t *qemu_picsimlab_get_internals(int cfg)
 {
+    if (!global_s) {
+        return NULL;
+    }
+    if (cfg >= QEMU_INTERNAL_SERIAL_REGS &&
+        cfg < QEMU_INTERNAL_SERIAL_REGS + NRF54L15_NUM_SERIAL) {
+        return global_s->soc.serial[cfg - QEMU_INTERNAL_SERIAL_REGS].regs;
+    }
+    if (cfg >= QEMU_INTERNAL_GPIO_REGS &&
+        cfg < QEMU_INTERNAL_GPIO_REGS + NRF54L15_NUM_GPIO) {
+        return global_s->soc.gpio[cfg - QEMU_INTERNAL_GPIO_REGS].regs;
+    }
     switch (cfg) {
     case QEMU_INTERNAL_ADC_CONVERSIONS:
-        return global_s ? global_s->soc.saadc.conversions : NULL;
+        return global_s->soc.saadc.conversions;
     case QEMU_INTERNAL_PWM_PIN:
         return pwm_pin;
     case QEMU_INTERNAL_PWM_HZ:
