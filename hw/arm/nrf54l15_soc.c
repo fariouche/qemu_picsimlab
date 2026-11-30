@@ -103,6 +103,18 @@ static void nrf54l15_soc_realize(DeviceState *dev_soc, Error **errp)
                            qdev_get_gpio_in(armv7m, NRF54L15_GRTC_IRQ + g));
     }
 
+    object_property_set_link(OBJECT(&s->cracen), "downstream",
+                             OBJECT(&s->container), &error_abort);
+    sbd = SYS_BUS_DEVICE(&s->cracen);
+    if (!sysbus_realize(sbd, errp)) {
+        return;
+    }
+    memory_region_add_subregion(&s->container, NRF54L15_CRACEN_BASE,
+                                sysbus_mmio_get_region(sbd, 0));
+    memory_region_add_subregion(&s->container, NRF54L15_CRACENCORE_BASE,
+                                sysbus_mmio_get_region(sbd, 1));
+    sysbus_connect_irq(sbd, 0, qdev_get_gpio_in(armv7m, NRF54L15_CRACEN_IRQ));
+
     object_property_set_link(OBJECT(&s->uarte20), "downstream",
                              OBJECT(&s->container), &error_abort);
     sbd = SYS_BUS_DEVICE(&s->uarte20);
@@ -130,6 +142,7 @@ static void nrf54l15_soc_init(Object *obj)
     qdev_prop_set_bit(DEVICE(&s->armv7m), "enable-bitband", false);
 
     object_initialize_child(obj, "clock", &s->clock, TYPE_NRF54L15_CLOCK);
+    object_initialize_child(obj, "cracen", &s->cracen, TYPE_NRF54L15_CRACEN);
     object_initialize_child(obj, "grtc", &s->grtc, TYPE_NRF54L15_GRTC);
     object_initialize_child(obj, "uarte20", &s->uarte20, TYPE_NRF54L15_UARTE);
     object_property_add_alias(obj, "serial0", OBJECT(&s->uarte20), "chardev");

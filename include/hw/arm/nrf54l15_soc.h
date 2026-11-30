@@ -12,6 +12,7 @@
 #include "hw/arm/armv7m.h"
 #include "hw/char/nrf54l15_uarte.h"
 #include "hw/misc/nrf54l15_clock.h"
+#include "hw/misc/nrf54l15_cracen.h"
 #include "hw/timer/nrf54l15_grtc.h"
 #include "hw/core/clock.h"
 #include "qom/object.h"
@@ -29,11 +30,14 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15State, NRF54L15_SOC)
 #define NRF54L15_SRAM_SIZE    (256 * KiB)
 #define NRF54L15_PERIPH_BASE  0x40000000
 #define NRF54L15_PERIPH_SIZE  0x20000000
+#define NRF54L15_CRACEN_BASE  0x50048000
 #define NRF54L15_UARTE20_BASE 0x500c6000
 #define NRF54L15_GRTC_BASE    0x500e2000
 #define NRF54L15_CLOCK_BASE   0x5010e000
+#define NRF54L15_CRACENCORE_BASE 0x51800000
 
 #define NRF54L15_NUM_IRQ      271
+#define NRF54L15_CRACEN_IRQ   72
 #define NRF54L15_UARTE20_IRQ  198
 #define NRF54L15_GRTC_IRQ     226
 #define NRF54L15_CLOCK_IRQ    261
@@ -45,6 +49,7 @@ struct NRF54L15State {
 
     ARMv7MState armv7m;
     NRF54L15ClockState clock;
+    NRF54L15CracenState cracen;
     NRF54L15GRTCState grtc;
     NRF54L15UARTEState uarte20;
 
