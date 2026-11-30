@@ -1,0 +1,63 @@
+/*
+ * nRF54L15 SoC
+ *
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#ifndef HW_ARM_NRF54L15_SOC_H
+#define HW_ARM_NRF54L15_SOC_H
+
+#include "qemu/units.h"
+#include "hw/core/sysbus.h"
+#include "hw/arm/armv7m.h"
+#include "hw/char/nrf54l15_uarte.h"
+#include "hw/misc/nrf54l15_clock.h"
+#include "hw/timer/nrf54l15_grtc.h"
+#include "hw/core/clock.h"
+#include "qom/object.h"
+
+#define TYPE_NRF54L15_SOC "nrf54l15-soc"
+OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15State, NRF54L15_SOC)
+
+#define NRF54L15_RRAM_BASE    0x00000000
+#define NRF54L15_RRAM_SIZE    (1524 * KiB)
+#define NRF54L15_FICR_BASE    0x00ffc000
+#define NRF54L15_UICR_BASE    0x00ffd000
+#define NRF54L15_SICR_BASE    0x00ffe000
+#define NRF54L15_INFO_SIZE    0x1000
+#define NRF54L15_SRAM_BASE    0x20000000
+#define NRF54L15_SRAM_SIZE    (256 * KiB)
+#define NRF54L15_PERIPH_BASE  0x40000000
+#define NRF54L15_PERIPH_SIZE  0x20000000
+#define NRF54L15_UARTE20_BASE 0x500c6000
+#define NRF54L15_GRTC_BASE    0x500e2000
+#define NRF54L15_CLOCK_BASE   0x5010e000
+
+#define NRF54L15_NUM_IRQ      271
+#define NRF54L15_UARTE20_IRQ  198
+#define NRF54L15_GRTC_IRQ     226
+#define NRF54L15_CLOCK_IRQ    261
+
+#define NRF54L15_CPU_HZ       128000000
+
+struct NRF54L15State {
+    SysBusDevice parent_obj;
+
+    ARMv7MState armv7m;
+    NRF54L15ClockState clock;
+    NRF54L15GRTCState grtc;
+    NRF54L15UARTEState uarte20;
+
+    MemoryRegion container;
+    MemoryRegion rram;
+    MemoryRegion sram;
+    MemoryRegion ficr;
+    MemoryRegion uicr;
+    MemoryRegion sicr;
+    MemoryRegion *board_memory;
+
+    Clock *sysclk;
+    Clock *refclk;
+};
+
+#endif

@@ -688,6 +688,17 @@ config NRF51_SOC
     imply I2C_DEVICES
     select I2C
     select ARM_V7M
+
+config NRF54L15DK
+    bool
+    default y
+    depends on TCG && ARM
+    select NRF54L15_SOC
+
+config NRF54L15_SOC
+    bool
+    select ARM_V7M
+    select UNIMP
     select UNIMP
 
 config EMCRAFT_SF2
