@@ -34,6 +34,7 @@ struct NRF54L15SAADCState {
     bool started;
     bool busy;
     uint32_t ain[NRF54L15_SAADC_INPUTS];
+    uint32_t conversions[NRF54L15_SAADC_INPUTS];
     uint32_t vdd;
 };
 

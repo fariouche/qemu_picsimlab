@@ -25,6 +25,7 @@ struct NRF54L15PWMState {
     MemoryRegion iomem;
     qemu_irq irq;
     QEMUTimer timer;
+    qemu_irq duty[NRF54L15_PWM_CHANNELS];
     NRF54L15DPPICState *dppic;
     MemoryRegion *downstream;
     AddressSpace dma_as;
@@ -36,5 +37,8 @@ struct NRF54L15PWMState {
     uint32_t top;
     uint16_t compare[NRF54L15_PWM_CHANNELS];
 };
+
+uint64_t nrf54l15_pwm_period_ns(NRF54L15PWMState *s);
+int nrf54l15_pwm_pin(NRF54L15PWMState *s, int channel);
 
 #endif

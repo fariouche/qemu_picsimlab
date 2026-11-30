@@ -695,6 +695,14 @@ config NRF54L15DK
     depends on TCG && ARM
     select NRF54L15_SOC
 
+config NRF54L15_PICSIMLAB
+    bool
+    default y
+    depends on TCG && ARM
+    select NRF54L15_SOC
+    select PICSIMLAB_I2C
+    select PICSIMLAB_SPI
+
 config NRF54L15_SOC
     bool
     select ARM_V7M

@@ -80,11 +80,21 @@ static void nrf54l15_pwm_event(NRF54L15PWMState *s, hwaddr event)
     nrf54l15_dppic_publish(s->dppic, s->regs[REG(PUBLISH(event))]);
 }
 
-static uint64_t nrf54l15_pwm_period_ns(NRF54L15PWMState *s)
+uint64_t nrf54l15_pwm_period_ns(NRF54L15PWMState *s)
 {
     uint64_t ticks = (uint64_t)MAX(s->top, 3) << (s->regs[REG(MODE)] & 1);
 
     return (ticks << (s->regs[REG(PRESCALER)] & 7)) * 1000 / 16;
+}
+
+int nrf54l15_pwm_pin(NRF54L15PWMState *s, int channel)
+{
+    uint32_t psel = s->regs[REG(PSEL_OUT) + channel];
+
+    if (psel & (1u << 31)) {
+        return -1;
+    }
+    return ((psel >> 5) & 7) * 32 + (psel & 0x1f);
 }
 
 static void nrf54l15_pwm_report(NRF54L15PWMState *s)
@@ -97,6 +107,7 @@ static void nrf54l15_pwm_report(NRF54L15PWMState *s)
         uint32_t permille = MIN(value, s->top) * 1000 / MAX(s->top, 1);
 
         if (psel & (1u << 31)) {
+            qemu_set_irq(s->duty[n], -1);
             continue;
         }
         if (!(s->compare[n] & 0x8000)) {
@@ -104,6 +115,7 @@ static void nrf54l15_pwm_report(NRF54L15PWMState *s)
         }
         trace_nrf54l15_pwm_out((psel >> 5) & 7, psel & 0x1f,
                                s->running ? permille : 0, s->running ? hz : 0);
+        qemu_set_irq(s->duty[n], s->running ? permille : -1);
     }
 }
 
@@ -322,6 +334,8 @@ static void nrf54l15_pwm_init(Object *obj)
     sysbus_init_mmio(sbd, &s->iomem);
     sysbus_init_irq(sbd, &s->irq);
     timer_init_ns(&s->timer, QEMU_CLOCK_VIRTUAL, nrf54l15_pwm_seqend, s);
+    qdev_init_gpio_out_named(DEVICE(obj), s->duty, "duty",
+                             NRF54L15_PWM_CHANNELS);
 }
 
 static const Property nrf54l15_pwm_properties[] = {

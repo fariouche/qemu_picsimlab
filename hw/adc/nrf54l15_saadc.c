@@ -118,6 +118,7 @@ static int64_t nrf54l15_saadc_mv(NRF54L15SAADCState *s, uint32_t psel)
     case PSEL_CONNECT_ANALOG:
         for (int i = 0; i < NRF54L15_SAADC_INPUTS; i++) {
             if (port == 1 && pin == nrf54l15_saadc_ain_pin[i]) {
+                s->conversions[i]++;
                 return s->ain[i];
             }
         }
@@ -313,6 +314,7 @@ static void nrf54l15_saadc_reset(DeviceState *dev)
     s->regs[REG(RESOLUTION)] = 1;
     s->started = false;
     s->busy = false;
+    memset(s->conversions, 0, sizeof(s->conversions));
 }
 
 static void nrf54l15_saadc_realize(DeviceState *dev, Error **errp)
@@ -369,6 +371,8 @@ static const VMStateDescription nrf54l15_saadc_vmstate = {
         VMSTATE_TIMER(timer, NRF54L15SAADCState),
         VMSTATE_UINT32_ARRAY(ain, NRF54L15SAADCState, NRF54L15_SAADC_INPUTS),
         VMSTATE_UINT32(vdd, NRF54L15SAADCState),
+        VMSTATE_UINT32_ARRAY(conversions, NRF54L15SAADCState,
+                             NRF54L15_SAADC_INPUTS),
         VMSTATE_END_OF_LIST()
     }
 };
