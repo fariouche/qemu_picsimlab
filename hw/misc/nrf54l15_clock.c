@@ -70,6 +70,9 @@ static uint64_t nrf54l15_clock_read(void *opaque, hwaddr addr, unsigned size)
     if (addr == INTPEND) {
         return nrf54l15_clock_pending(s);
     }
+    if (addr == INTENSET || addr == INTENCLR) {
+        return s->regs[REG(INTEN)];
+    }
     if (addr < EVENTS_BASE) {
         return 0;
     }

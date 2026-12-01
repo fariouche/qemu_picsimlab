@@ -226,6 +226,9 @@ static uint64_t nrf54l15_cracen_read(void *opaque, hwaddr addr, unsigned size)
         }
         return pending & s->regs[REG(INTEN)];
     }
+    if (addr == INTENSET || addr == INTENCLR) {
+        return s->regs[REG(INTEN)];
+    }
     return s->regs[REG(addr)];
 }
 
@@ -263,6 +266,9 @@ static uint64_t nrf54l15_cracen_core_read(void *opaque, hwaddr addr,
     switch (addr) {
     case CM_INTSTAT:
         return s->core_regs[REG(CM_INTSTATRAW)] & s->core_regs[REG(CM_INTEN)];
+    case CM_INTENSET:
+    case CM_INTENCLR:
+        return s->core_regs[REG(CM_INTEN)];
     case CM_STATUS:
         return 0;
     case RNG_FIFOLEVEL:

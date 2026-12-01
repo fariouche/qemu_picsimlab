@@ -160,6 +160,9 @@ static uint64_t nrf54l15_grtc_read(void *opaque, hwaddr addr, unsigned size)
     if (addr >= INTEN_BASE && addr < INTEN_END && (addr & 0xf) == 0xc) {
         return nrf54l15_grtc_events(s) & s->regs[REG(addr & ~0xf)];
     }
+    if (addr >= INTEN_BASE && addr < INTEN_END && (addr & 0xf) != 0) {
+        return s->regs[REG(addr & ~0xf)];
+    }
     if (addr < SUBSCRIBE_BASE) {
         return 0;
     }

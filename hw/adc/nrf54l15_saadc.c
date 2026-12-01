@@ -262,6 +262,9 @@ static uint64_t nrf54l15_saadc_read(void *opaque, hwaddr addr, unsigned size)
     if (addr == STATUS) {
         return s->busy;
     }
+    if (addr == INTENSET || addr == INTENCLR) {
+        return s->regs[REG(INTEN)];
+    }
     return s->regs[REG(addr)];
 }
 
