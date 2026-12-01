@@ -30,6 +30,9 @@
 #define QEMU_INTERNAL_PWM_DUTY        13
 #define QEMU_INTERNAL_SERIAL_REGS     20
 #define QEMU_INTERNAL_GPIO_REGS       30
+#define QEMU_INTERNAL_RADIO_PACKETS   40
+
+#define RADIO_PACKETS 16
 
 #define SYNC_PWM 0x5000
 
@@ -104,6 +107,15 @@ static Chardev *uart[NRF54L15_NUM_SERIAL];
 static uint32_t pwm_pin[NRF54L15_PICSIMLAB_PWMS];
 static uint32_t pwm_hz[NRF54L15_PICSIMLAB_PWMS];
 static uint32_t pwm_duty[NRF54L15_PICSIMLAB_PWMS];
+
+static struct {
+    uint32_t count;
+    struct {
+        uint32_t mhz;
+        uint32_t length;
+        uint8_t pdu[260];
+    } packets[RADIO_PACKETS];
+} radio_packets;
 
 void qemu_picsimlab_register_callbacks(void *arg)
 {
@@ -184,6 +196,8 @@ uint32_t *qemu_picsimlab_get_internals(int cfg)
         return pwm_hz;
     case QEMU_INTERNAL_PWM_DUTY:
         return pwm_duty;
+    case QEMU_INTERNAL_RADIO_PACKETS:
+        return &radio_packets.count;
     }
     return NULL;
 }
@@ -249,6 +263,18 @@ static void nrf54l15_picsimlab_pwm(void *opaque, int n, int level)
     picsimlab_dir_pin(-1, SYNC_PWM | (n << 8));
 }
 
+static void nrf54l15_picsimlab_radio_sent(void *opaque, uint32_t mhz,
+                                          const uint8_t *pdu, uint32_t length)
+{
+    uint32_t n = radio_packets.count % RADIO_PACKETS;
+
+    radio_packets.packets[n].mhz = mhz;
+    radio_packets.packets[n].length = MIN(length,
+                                          sizeof(radio_packets.packets[n].pdu));
+    memcpy(radio_packets.packets[n].pdu, pdu, radio_packets.packets[n].length);
+    radio_packets.count++;
+}
+
 static void nrf54l15_picsimlab_init(MachineState *machine)
 {
     NRF54L15PicsimlabMachineState *s = NRF54L15_PICSIMLAB_MACHINE(machine);
@@ -268,6 +294,8 @@ static void nrf54l15_picsimlab_init(MachineState *machine)
     object_property_set_link(OBJECT(&s->soc), "memory",
                              OBJECT(get_system_memory()), &error_fatal);
     sysbus_realize(SYS_BUS_DEVICE(&s->soc), &error_fatal);
+    radio_packets.count = 0;
+    s->soc.radio.sent = nrf54l15_picsimlab_radio_sent;
 
     for (int i = 0; i < NRF54L15_NUM_SERIAL; i++) {
         i2c_slave_create_simple(s->soc.serial[i].i2c, "picsimlab_i2c", 0);

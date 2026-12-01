@@ -35,6 +35,10 @@ struct NRF54L15RadioState {
     uint32_t header_us;
     uint32_t payload_us;
     uint32_t crc_us;
+
+    void (*sent)(void *opaque, uint32_t mhz, const uint8_t *pdu,
+                 uint32_t length);
+    void *sent_opaque;
 };
 
 #endif

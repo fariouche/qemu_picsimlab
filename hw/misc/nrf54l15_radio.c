@@ -163,6 +163,18 @@ static void nrf54l15_radio_packet(NRF54L15RadioState *s)
     s->payload_us = (s0len + DIV_ROUND_UP(lflen + s1len, 8) + length) *
                     byte_us;
     s->crc_us = 3 * byte_us;
+    if (s->sent && nrf54l15_radio_state(s) == STATE_TX) {
+        uint32_t frequency = s->regs[REG(FREQUENCY)];
+        uint32_t size = s0len + DIV_ROUND_UP(lflen + s1len, 8) + length;
+        uint8_t pdu[258];
+
+        size = MIN(size, sizeof(pdu));
+        address_space_read(&s->dma_as, s->regs[REG(PACKETPTR)],
+                           MEMTXATTRS_UNSPECIFIED, pdu, size);
+        s->sent(s->sent_opaque,
+                (frequency & (1u << 8) ? 2360 : 2400) + (frequency & 0x7f),
+                pdu, size);
+    }
 }
 
 static void nrf54l15_radio_ready(NRF54L15RadioState *s)
