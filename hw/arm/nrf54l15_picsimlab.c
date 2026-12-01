@@ -61,6 +61,8 @@ OBJECT_DECLARE_SIMPLE_TYPE(NRF54L15PicsimlabMachineState,
 typedef struct {
     Chardev parent;
     int id;
+    GByteArray *rx;
+    bool flushing;
 } PicsimlabChardev;
 
 DECLARE_INSTANCE_CHECKER(PicsimlabChardev, CHARDEV_PICSIMLAB,
@@ -129,10 +131,34 @@ void qemu_picsimlab_set_apin(int chn, int value)
     }
 }
 
+static void picsimlab_chr_flush(Chardev *chr)
+{
+    PicsimlabChardev *p = CHARDEV_PICSIMLAB(chr);
+    g_autofree uint8_t *chunk = NULL;
+
+    if (p->flushing) {
+        return;
+    }
+    p->flushing = true;
+    while (p->rx->len) {
+        int n = MIN(qemu_chr_be_can_write(chr), p->rx->len);
+
+        if (n <= 0) {
+            break;
+        }
+        chunk = g_memdup2(p->rx->data, n);
+        g_byte_array_remove_range(p->rx, 0, n);
+        qemu_chr_be_write(chr, chunk, n);
+        g_clear_pointer(&chunk, g_free);
+    }
+    p->flushing = false;
+}
+
 void qemu_picsimlab_uart_receive(const int id, const uint8_t *buf, int size)
 {
     if (id >= 0 && id < NRF54L15_NUM_SERIAL && uart[id]) {
-        qemu_chr_be_write(uart[id], buf, size);
+        g_byte_array_append(CHARDEV_PICSIMLAB(uart[id])->rx, buf, size);
+        picsimlab_chr_flush(uart[id]);
     }
 }
 
@@ -172,17 +198,30 @@ static int picsimlab_chr_write(Chardev *chr, const uint8_t *buf, int len)
     return len;
 }
 
+static void picsimlab_chr_init(Object *obj)
+{
+    CHARDEV_PICSIMLAB(obj)->rx = g_byte_array_new();
+}
+
+static void picsimlab_chr_finalize(Object *obj)
+{
+    g_byte_array_unref(CHARDEV_PICSIMLAB(obj)->rx);
+}
+
 static void picsimlab_chr_class_init(ObjectClass *oc, const void *data)
 {
     ChardevClass *cc = CHARDEV_CLASS(oc);
 
     cc->chr_write = picsimlab_chr_write;
+    cc->chr_accept_input = picsimlab_chr_flush;
 }
 
 static const TypeInfo picsimlab_chr_info = {
     .name = TYPE_CHARDEV_PICSIMLAB,
     .parent = TYPE_CHARDEV,
     .instance_size = sizeof(PicsimlabChardev),
+    .instance_init = picsimlab_chr_init,
+    .instance_finalize = picsimlab_chr_finalize,
     .class_init = picsimlab_chr_class_init,
 };
 
